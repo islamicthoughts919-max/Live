@@ -1,0 +1,6 @@
+{
+  "name": "PulseTV",
+  "description": "Dedicated Android Mobile & TV Live TV player with Stremio add-on manifest parsing, interactive EPG grid, smooth channel surfing, low-latency hardware-accelerated playback, Google Cast, and local video player.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
