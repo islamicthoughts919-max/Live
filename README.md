@@ -76,8 +76,14 @@ app/src/main/java/com/example/
 
 ### Build & Run
 ```bash
-# Restore debug keystore (once after cloning)
-base64 -d debug.keystore.base64 > debug.keystore
+# Restore or generate debug.keystore (once after cloning)
+if [ -f debug.keystore.base64 ]; then
+  tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+else
+  keytool -genkeypair -v -keystore debug.keystore -storepass android \
+    -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+    -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+fi
 
 # Run unit & Robolectric tests
 ./gradlew :app:testDebugUnitTest

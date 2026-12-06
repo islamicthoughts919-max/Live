@@ -12,6 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -90,10 +93,24 @@ class MainActivity : AppCompatActivity() {
             val telemetry by viewModel.telemetryFlow.collectAsStateWithLifecycle()
             val availableStreams by viewModel.availableStreamsFlow.collectAsStateWithLifecycle()
             val selectedStreamIdx by viewModel.selectedStreamIndexFlow.collectAsStateWithLifecycle()
+            val isMuted by viewModel.isMutedFlow.collectAsStateWithLifecycle()
             val castState by viewModel.castStateFlow.collectAsStateWithLifecycle()
+
+            // Toggle true immersive sticky system bars when entering/exiting fullscreen playback
+            LaunchedEffect(uiState.isFullscreenPlayer) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (uiState.isFullscreenPlayer) {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
 
             PulseTvTheme(darkTheme = uiState.preferences.darkThemeEnabled) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isLandscape = maxWidth > maxHeight
                     val detectedMode = when {
                         isHardwareTv -> DeviceLayoutMode.TV
                         maxWidth >= 780.dp -> DeviceLayoutMode.TABLET
@@ -122,10 +139,12 @@ class MainActivity : AppCompatActivity() {
                         PulseTvAppShell(
                             viewModel = viewModel,
                             effectiveMode = effectiveMode,
+                            isLandscape = isLandscape,
                             player = player,
                             telemetry = telemetry,
                             availableStreams = availableStreams,
                             selectedStreamIdx = selectedStreamIdx,
+                            isMuted = isMuted,
                             castState = castState
                         )
                     }
@@ -173,8 +192,20 @@ class MainActivity : AppCompatActivity() {
                     viewModel.zapPreviousChannel()
                     return true
                 }
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                     viewModel.playerManager.togglePlayPause()
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    viewModel.playerManager.seekBy(10_000L)
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    viewModel.playerManager.seekBy(-10_000L)
+                    return true
+                }
+                KeyEvent.KEYCODE_MUTE -> {
+                    viewModel.playerManager.toggleMute()
                     return true
                 }
                 KeyEvent.KEYCODE_GUIDE -> {
@@ -205,10 +236,12 @@ class MainActivity : AppCompatActivity() {
 private fun PulseTvAppShell(
     viewModel: PulseTvViewModel,
     effectiveMode: DeviceLayoutMode,
+    isLandscape: Boolean,
     player: androidx.media3.exoplayer.ExoPlayer?,
     telemetry: com.example.data.model.PlayerTelemetry,
     availableStreams: List<com.example.data.model.ResolvedStream>,
     selectedStreamIdx: Int,
+    isMuted: Boolean,
     castState: com.example.data.model.CastUiState
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -236,9 +269,11 @@ private fun PulseTvAppShell(
             isFullscreen = uiState.isFullscreenPlayer,
             isResolvingStream = uiState.isResolvingStream,
             showTelemetryHud = uiState.preferences.showTelemetryHud,
+            isMuted = isMuted,
             numericZapInput = uiState.numericZapInput,
             onToggleFullscreen = { viewModel.setFullscreen(!uiState.isFullscreenPlayer) },
             onTogglePlayPause = { viewModel.playerManager.togglePlayPause() },
+            onToggleMute = { viewModel.playerManager.toggleMute() },
             onSeekTo = { viewModel.playerManager.seekTo(it) },
             onSeekBy = { viewModel.playerManager.seekBy(it) },
             onJumpLiveEdge = { viewModel.playerManager.seekToLiveEdge() },
@@ -263,7 +298,9 @@ private fun PulseTvAppShell(
             playerComposable(Modifier.fillMaxSize())
         }
     } else {
-        val useNavigationRail = effectiveMode == DeviceLayoutMode.TV || effectiveMode == DeviceLayoutMode.TABLET
+        val useNavigationRail = effectiveMode == DeviceLayoutMode.TV ||
+            effectiveMode == DeviceLayoutMode.TABLET ||
+            isLandscape
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,

@@ -73,6 +73,9 @@ class TvPlayerManager(private val context: Context) {
     private val _selectedStreamIndex = MutableStateFlow(0)
     val selectedStreamIndex: StateFlow<Int> = _selectedStreamIndex.asStateFlow()
 
+    private val _isMuted = MutableStateFlow(false)
+    val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
     var onLocalProgressCallback: ((uri: String, positionMs: Long, durationMs: Long) -> Unit)? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -176,6 +179,7 @@ class TvPlayerManager(private val context: Context) {
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
         player.playbackParameters = PlaybackParameters(desiredSpeed)
+        player.volume = if (_isMuted.value) 0f else 1f
 
         exoPlayer = player
         _playerFlow.value = player
@@ -328,6 +332,12 @@ class TvPlayerManager(private val context: Context) {
             player.prepare()
         }
         player.play()
+    }
+
+    fun toggleMute() {
+        val next = !_isMuted.value
+        _isMuted.value = next
+        exoPlayer?.volume = if (next) 0f else 1f
     }
 
     fun setPlaybackSpeed(speed: Float) {

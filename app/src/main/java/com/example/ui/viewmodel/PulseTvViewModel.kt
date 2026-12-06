@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -104,6 +106,7 @@ class PulseTvViewModel(application: Application) : AndroidViewModel(application)
     val telemetryFlow: StateFlow<PlayerTelemetry> = playerManager.telemetry
     val availableStreamsFlow: StateFlow<List<ResolvedStream>> = playerManager.availableStreams
     val selectedStreamIndexFlow: StateFlow<Int> = playerManager.selectedStreamIndex
+    val isMutedFlow: StateFlow<Boolean> = playerManager.isMuted
     val castStateFlow: StateFlow<CastUiState> = castManager.castState
 
     private var zapTimerJob: Job? = null
@@ -269,14 +272,25 @@ class PulseTvViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
-            prefsRepo.preferencesFlow.collect { prefs ->
-                playerManager.reconfigureEngine(
-                    profile = prefs.bufferProfile,
-                    useHardwareDecoding = prefs.hardwareDecodingEnabled,
-                    useTunneledPlayback = prefs.tunneledPlaybackEnabled
-                )
-                playerManager.setPlaybackSpeed(prefs.defaultPlaybackSpeed)
-            }
+            prefsRepo.preferencesFlow
+                .map { Triple(it.bufferProfile, it.hardwareDecodingEnabled, it.tunneledPlaybackEnabled) }
+                .distinctUntilChanged()
+                .collect { (profile, hw, tunneled) ->
+                    playerManager.reconfigureEngine(
+                        profile = profile,
+                        useHardwareDecoding = hw,
+                        useTunneledPlayback = tunneled
+                    )
+                }
+        }
+
+        viewModelScope.launch {
+            prefsRepo.preferencesFlow
+                .map { it.defaultPlaybackSpeed }
+                .distinctUntilChanged()
+                .collect { speed ->
+                    playerManager.setPlaybackSpeed(speed)
+                }
         }
     }
 

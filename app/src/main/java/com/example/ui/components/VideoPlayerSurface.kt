@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -108,9 +110,11 @@ fun VideoPlayerSurface(
     isFullscreen: Boolean,
     isResolvingStream: Boolean,
     showTelemetryHud: Boolean,
+    isMuted: Boolean,
     numericZapInput: String,
     onToggleFullscreen: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onToggleMute: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
     onJumpLiveEdge: () -> Unit,
@@ -187,6 +191,9 @@ fun VideoPlayerSurface(
                         AspectMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
                     }
                 },
+                onRelease = { view ->
+                    view.player = null
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -235,10 +242,13 @@ fun VideoPlayerSurface(
                             color = MaterialTheme.colorScheme.primary,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onJumpLiveEdge() }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Reconnect", style = MaterialTheme.typography.labelLarge, color = Color.Black)
@@ -249,10 +259,15 @@ fun VideoPlayerSurface(
                                 color = Color.White.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable { onZapNext() }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
-                                Text("Next Channel", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                Text(
+                                    text = "Next Channel",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
                             }
                         }
                     }
@@ -379,6 +394,18 @@ fun VideoPlayerSurface(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onToggleMute,
+                            modifier = Modifier
+                                .tvFocusable(shape = CircleShape)
+                                .testTag("player_mute_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                tint = if (isMuted) LiveCrimson else Color.White
+                            )
+                        }
                         if (activeChannel != null) {
                             IconButton(
                                 onClick = onToggleFavorite,

@@ -88,7 +88,7 @@ fun LiveTvScreen(
     playerSlot: @Composable (Modifier) -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useSplitPane = isTvLayout || maxWidth >= 780.dp
+        val useSplitPane = isTvLayout || maxWidth >= 600.dp || maxWidth > maxHeight
 
         if (useSplitPane) {
             Row(

@@ -90,9 +90,16 @@ fun EpgGuideScreen(
     onClearFilters: () -> Unit,
     onRefreshEpg: () -> Unit
 ) {
-    val nowMs = remember { System.currentTimeMillis() }
-    val timelineStartMs = remember(nowMs) {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000L)
+            currentTimeMs = System.currentTimeMillis()
+        }
+    }
+
+    val timelineStartMs = remember(currentTimeMs / TimeUnit.MINUTES.toMillis(30)) {
+        val cal = Calendar.getInstance().apply { timeInMillis = currentTimeMs }
         cal.set(Calendar.MINUTE, if (cal.get(Calendar.MINUTE) < 30) 0 else 30)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
@@ -107,7 +114,7 @@ fun EpgGuideScreen(
     val density = LocalDensity.current
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    val nowMinutesFromStart = ((System.currentTimeMillis() - timelineStartMs).toFloat() / 60_000f)
+    val nowMinutesFromStart = ((currentTimeMs - timelineStartMs).toFloat() / 60_000f)
         .coerceIn(0f, (totalHours * 60).toFloat())
     val nowNeedleOffsetDp = dpPerMinute * nowMinutesFromStart
 
@@ -354,10 +361,10 @@ fun EpgGuideScreen(
                                         val clampedEnd = minOf(program.endTimeMs, timelineEndMs)
                                         val offsetMin = (clampedStart - timelineStartMs).toFloat() / 60_000f
                                         val durationMin = ((clampedEnd - clampedStart).toFloat() / 60_000f).coerceAtLeast(15f)
-                                        val isNow = System.currentTimeMillis() in program.startTimeMs..program.endTimeMs
+                                        val isNow = currentTimeMs in program.startTimeMs..program.endTimeMs
 
                                         val progProgress = if (isNow) {
-                                            ((System.currentTimeMillis() - program.startTimeMs).toFloat() /
+                                            ((currentTimeMs - program.startTimeMs).toFloat() /
                                                 (program.endTimeMs - program.startTimeMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                                         } else 0f
 

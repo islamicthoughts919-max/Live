@@ -148,6 +148,13 @@ class StremioManifestParser(
                     }
                 }
             }
+            if (genreOptions.isEmpty()) {
+                val legacyGenres = catalogObj.optJSONArray("genres")
+                if (legacyGenres != null) {
+                    genreOptions = (0 until legacyGenres.length())
+                        .mapNotNull { idx -> legacyGenres.optString(idx).takeIf { it.isNotBlank() } }
+                }
+            }
 
             val catalogUrlsToFetch = mutableListOf<Pair<String, String?>>()
             if (!genreIsRequired) {
@@ -320,6 +327,7 @@ class StremioManifestParser(
 
         val channels = mutableListOf<ChannelEntity>()
         var currentExtInf: String? = null
+        val pendingHeaders = mutableMapOf<String, String>()
         var nextChannelNum = startingChannelNumber
 
         for (rawLine in lines) {
@@ -327,9 +335,22 @@ class StremioManifestParser(
             if (line.isBlank()) continue
             if (line.startsWith("#EXTINF:", ignoreCase = true)) {
                 currentExtInf = line
+                pendingHeaders.clear()
+            } else if (line.startsWith("#EXTVLCOPT:", ignoreCase = true)) {
+                val opt = line.substringAfter(":", "").trim()
+                when {
+                    opt.startsWith("http-user-agent=", ignoreCase = true) ->
+                        pendingHeaders["User-Agent"] = opt.substringAfter("=")
+                    opt.startsWith("http-referrer=", ignoreCase = true) ->
+                        pendingHeaders["Referer"] = opt.substringAfter("=")
+                }
             } else if (!line.startsWith("#") && currentExtInf != null) {
                 val info = currentExtInf
                 currentExtInf = null
+                val headersJson = if (pendingHeaders.isNotEmpty()) {
+                    JSONObject(pendingHeaders as Map<*, *>).toString()
+                } else null
+                pendingHeaders.clear()
                 val displayName = info.substringAfterLast(",", "Channel $nextChannelNum").trim()
                 val tvgId = extractM3uAttr(info, "tvg-id")
                 val tvgLogo = extractM3uAttr(info, "tvg-logo")
@@ -357,6 +378,7 @@ class StremioManifestParser(
                         quality = quality.name,
                         description = "Live broadcast • $groupTitle",
                         directStreamUrl = line,
+                        streamHeadersJson = headersJson,
                         epgChannelId = tvgId ?: displayName,
                         isFavorite = existingFavorites.contains(channelId)
                     )
@@ -394,12 +416,25 @@ class StremioManifestParser(
         val results = mutableListOf<ResolvedStream>()
 
         if (!channel.directStreamUrl.isNullOrBlank()) {
+            val parsedHeaders = mutableMapOf<String, String>()
+            if (!channel.streamHeadersJson.isNullOrBlank()) {
+                runCatching {
+                    val obj = JSONObject(channel.streamHeadersJson)
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = obj.optString(k)
+                        if (v.isNotBlank()) parsedHeaders[k] = v
+                    }
+                }
+            }
             results.add(
                 ResolvedStream(
                     url = channel.directStreamUrl,
                     name = "${channel.quality} Direct",
                     description = "Primary live broadcast feed",
-                    quality = runCatching { VideoQuality.valueOf(channel.quality) }.getOrDefault(VideoQuality.HD)
+                    quality = runCatching { VideoQuality.valueOf(channel.quality) }.getOrDefault(VideoQuality.HD),
+                    headers = parsedHeaders
                 )
             )
         }
